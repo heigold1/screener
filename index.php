@@ -673,7 +673,7 @@ function processOHLCQueue() {
 	function hwSave() { try { localStorage.setItem(hwStoreKey, JSON.stringify(hwState)); } catch (e) {} }
 
 	// called for every Nasdaq / NYSE-AMEX row on every refresh
-	function hwMaybeCheck(symbol, lowPercent) {
+	function hwMaybeCheck(symbol, lowPercent, exchange) {
 		symbol = jQuery.trim(symbol);
 		if (lowPercent < HW_START_PERCENT || hwCorporateAction(symbol)) return;    // not down enough yet, or already red
 		var st = hwState[symbol];
@@ -682,20 +682,21 @@ function processOHLCQueue() {
 			if (Date.now() - (st.at || 0) < HW_RECHECK_MIN * 60000) return;          // NO NEWS / ? - not time to re-check yet
 		}
 		hwState[symbol] = {status: "checking", tip: "Checking the news...", at: Date.now()};
-		hwQueue.push({symbol: symbol, low: parseFloat(lowPercent) || 0});
+		hwQueue.push({symbol: symbol, low: parseFloat(lowPercent) || 0, exchange: exchange || ""});
 		setTimeout(hwNext, 0);                  // let the whole refresh queue up first, so the biggest drops start first
 	}
 
 	function hwNext() {
 		hwQueue.sort(function (a, b) { return b.low - a.low; });     // biggest Low % first - the biggest drops matter most
 		while (hwRunning < HW_MAX_AT_ONCE && hwQueue.length) {
-			hwFetch(hwQueue.shift().symbol);
+			var next = hwQueue.shift();
+			hwFetch(next.symbol, next.exchange);
 		}
 	}
 
-	function hwFetch(symbol) {
+	function hwFetch(symbol, exchange) {
 		hwRunning++;
-		$.ajax({url: HW_URL, data: {symbol: symbol}, dataType: "json", timeout: 90000})
+		$.ajax({url: HW_URL, data: {symbol: symbol, exchange: exchange}, dataType: "json", timeout: 90000})
 			.done(function (res) { hwState[symbol] = hwFromAnswer(res); })
 			.fail(function (xhr, textStatus) {
 				hwState[symbol] = {status: "unknown", tip: "Homework call failed (" + (xhr.status || textStatus) + ") - check by hand", at: Date.now()};
@@ -1622,7 +1623,7 @@ function processOHLCQueue() {
 							symbolBackground = "background-color: pink; "
 						}
 
-						hwMaybeCheck(key, value.low_percent);           // homework once Low % reaches 10
+						hwMaybeCheck(key, value.low_percent, "nasdaq"); // homework once Low % reaches 10
 
 						tableNasdaq.row.add([
 							"<input type='text' class='symbolText' style='color: black; " + symbolBackground + " ' target='_blank'  onclick='console.log($(this)); copyToClipboard($(this)); openNewsLookupWindow(\"http://ec2-52-89-7-59.us-west-2.compute.amazonaws.com/newslookup/index.php?symbol=" + key +  "&vix=" + vixNumber + "&check-sec=" + checkSec + "\"); removeNasdaq($(this));' value=\"" + jQuery.trim(key) + "\" readonly>", 
@@ -1717,7 +1718,7 @@ function processOHLCQueue() {
 							symbolBackground = "background-color: pink; "
 						}
 
-						hwMaybeCheck(key, value.low_percent);           // homework once Low % reaches 10
+						hwMaybeCheck(key, value.low_percent, "nyse");   // homework once Low % reaches 10
 
 						tableNYSEAmex.row.add([
 							"<input type=\"text\" class=\"symbolText\" style='color: black; " + symbolBackground + "' target='_blank'  onclick='console.log($(this)); copyToClipboard($(this)); openNewsLookupWindow(\"http://ec2-52-89-7-59.us-west-2.compute.amazonaws.com/newslookup/index.php?symbol=" + key +  "&vix=" + vixNumber + "&check-sec=" + checkSec + "\"); removeNyseAmex($(this));' value=\"" + jQuery.trim(key) + "\" readonly>", 
