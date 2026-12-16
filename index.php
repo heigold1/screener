@@ -719,7 +719,8 @@ function processOHLCQueue() {
 			} else if (s.status === "unknown") {
 				lines.push(name + ": DIDN'T FINISH" + (s.why ? " (" + s.why + ")" : "") + " - check by hand");
 			} else {
-				lines.push(name + ": no news");
+				var nw = s.newest, nt = nw ? String(nw.title || "") : "";
+				lines.push(name + ": no news" + (nw ? " - newest " + nw.when + " \"" + (nt.length > 70 ? nt.slice(0, 70) + "\u2026" : nt) + "\"" : ""));
 			}
 		});
 		if ((res.not_checked_yet || []).length) lines.push("Not built yet: " + res.not_checked_yet.join(", "));
