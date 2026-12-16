@@ -658,6 +658,69 @@ function processOHLCQueue() {
 	}
 
 
+	/******** HOMEWORK CALLS - ask newslookup on AWS once a stock's Low % reaches HW_START_PERCENT ********/
+	var HW_URL           = "http://ec2-52-89-7-59.us-west-2.compute.amazonaws.com/newslookup/homework.php";
+	var HW_START_PERCENT = 10;      // start the homework when Low % reaches this
+	var HW_MAX_AT_ONCE   = 3;       // how many homework calls run at the same time
+	var HW_RECHECK_MIN   = 20;      // NO NEWS and ? get checked again after this many minutes (news can come out later)
+	var hwQueue = [], hwRunning = 0;
+
+	// today's answers survive a reload of the screener
+	var hwStoreKey = "hw-" + moment().format("YYYY-MM-DD");
+	try { hwState = JSON.parse(localStorage.getItem(hwStoreKey) || "{}"); } catch (e) { hwState = {}; }
+	$.each(hwState, function (sym, st) { if (st.status === "checking") delete hwState[sym]; });   // a reload cut it off - ask again
+	function hwSave() { try { localStorage.setItem(hwStoreKey, JSON.stringify(hwState)); } catch (e) {} }
+
+	// called for every Nasdaq / NYSE-AMEX row on every refresh
+	function hwMaybeCheck(symbol, lowPercent) {
+		symbol = jQuery.trim(symbol);
+		if (lowPercent < HW_START_PERCENT || hwCorporateAction(symbol)) return;    // not down enough yet, or already red
+		var st = hwState[symbol];
+		if (st) {
+			if (st.status === "checking" || st.status === "news") return;            // already asked / news is final for the day
+			if (Date.now() - (st.at || 0) < HW_RECHECK_MIN * 60000) return;          // NO NEWS / ? - not time to re-check yet
+		}
+		hwState[symbol] = {status: "checking", tip: "Checking the news...", at: Date.now()};
+		hwQueue.push(symbol);
+		hwNext();
+	}
+
+	function hwNext() {
+		while (hwRunning < HW_MAX_AT_ONCE && hwQueue.length) {
+			hwFetch(hwQueue.shift());
+		}
+	}
+
+	function hwFetch(symbol) {
+		hwRunning++;
+		$.ajax({url: HW_URL, data: {symbol: symbol}, dataType: "json", timeout: 90000})
+			.done(function (res) { hwState[symbol] = hwFromAnswer(res); })
+			.fail(function (xhr, textStatus) {
+				hwState[symbol] = {status: "unknown", tip: "Homework call failed (" + (xhr.status || textStatus) + ") - check by hand", at: Date.now()};
+			})
+			.always(function () { hwRunning--; hwSave(); hwNext(); });
+	}
+
+	// homework.php's answer -> badge state + hover text
+	function hwFromAnswer(res) {
+		var at = Date.now();
+		if (!res || !res.ok) return {status: "unknown", tip: "Homework error: " + ((res && res.error) || "no answer") + " - check by hand", at: at};
+		var lines = [];
+		$.each(res.sources || {}, function (name, s) {
+			if (s.status === "news") {
+				var items = s.items || [], it = items[0] || {};
+				lines.push(name + ": NEWS - " + (it.date_et || "") + " " + (it.time_et || "") + " - " + (it.title || "") + (items.length > 1 ? " (+" + (items.length - 1) + " more)" : ""));
+			} else if (s.status === "unknown") {
+				lines.push(name + ": DIDN'T FINISH - check by hand");
+			} else {
+				lines.push(name + ": no news");
+			}
+		});
+		if ((res.not_checked_yet || []).length) lines.push("Not built yet: " + res.not_checked_yet.join(", "));
+		var status = (res.news === "news" || res.news === "no_news") ? res.news : "unknown";
+		return {status: status, tip: lines.join("\n"), at: at};
+	}
+
 	/** when the user either clicks on the "X" or the symbol text box of a NASDAQ row **/ 
 	function removeNasdaq(object)
 	{
@@ -1553,6 +1616,8 @@ function processOHLCQueue() {
 							symbolBackground = "background-color: pink; "
 						}
 
+						hwMaybeCheck(key, value.low_percent);           // homework once Low % reaches 10
+
 						tableNasdaq.row.add([
 							"<input type='text' class='symbolText' style='color: black; " + symbolBackground + " ' target='_blank'  onclick='console.log($(this)); copyToClipboard($(this)); openNewsLookupWindow(\"http://ec2-52-89-7-59.us-west-2.compute.amazonaws.com/newslookup/index.php?symbol=" + key +  "&vix=" + vixNumber + "&check-sec=" + checkSec + "\"); removeNasdaq($(this));' value=\"" + jQuery.trim(key) + "\" readonly>", 
 							value.last, 
@@ -1645,6 +1710,8 @@ function processOHLCQueue() {
 						{
 							symbolBackground = "background-color: pink; "
 						}
+
+						hwMaybeCheck(key, value.low_percent);           // homework once Low % reaches 10
 
 						tableNYSEAmex.row.add([
 							"<input type=\"text\" class=\"symbolText\" style='color: black; " + symbolBackground + "' target='_blank'  onclick='console.log($(this)); copyToClipboard($(this)); openNewsLookupWindow(\"http://ec2-52-89-7-59.us-west-2.compute.amazonaws.com/newslookup/index.php?symbol=" + key +  "&vix=" + vixNumber + "&check-sec=" + checkSec + "\"); removeNyseAmex($(this));' value=\"" + jQuery.trim(key) + "\" readonly>", 
