@@ -16,6 +16,8 @@
 
 	<script type="text/javascript" language="javascript" src="https://code.jquery.com/jquery-3.3.1.js"></script>
 	<script type="text/javascript" language="javascript" src="https://cdn.datatables.net/1.10.19/js/jquery.dataTables.min.js"></script>
+	<!-- corporate actions list shared with newslookup (on AWS) - the same file newslookup's modal uses -->
+	<script src="http://ec2-52-89-7-59.us-west-2.compute.amazonaws.com/newslookup/js/corporate-actions.js?v=<?php echo time(); ?>"></script>
 	<script type="text/javascript" class="init">
 
 	var newsLookupWindow; 
@@ -615,6 +617,46 @@ function processOHLCQueue() {
     		console.log('Oops, unable to copy');
   		}
 	}
+
+	/******** HOMEWORK BADGE - in the Buy cell ********/
+	// hwState[symbol] = {status: 'checking' | 'news' | 'no_news' | 'unknown', tip: "..."} - filled in by the homework calls (step C)
+	var hwState = {};
+
+	function hwEsc(s) {
+		return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+	}
+
+	// newslookup's corporate actions list (js/corporate-actions.js on AWS)
+	function hwCorporateAction(symbol) {
+		var list = window.corporateActionsStocks;
+		return (list && list.hasOwnProperty(symbol)) ? list[symbol] : null;
+	}
+
+	function hwBadge(symbol) {
+		symbol = jQuery.trim(symbol);
+
+		// red first: a corporate action outranks everything, at any percent
+		var ca = hwCorporateAction(symbol);
+		if (ca) {
+			var label = /REVERSE SPLIT/i.test(ca) ? "R/S" : /SYMBOL CHANGE/i.test(ca) ? "SYM" : /NEW SYMBOL/i.test(ca) ? "SPIN" : /LISTED|LISTING/i.test(ca) ? "NEW" : "C/A";
+			return "<span class='hwBadge hwRed' title='" + hwEsc("CORPORATE ACTION: " + ca) + "'>" + label + "</span>";
+		}
+		if (!window.corporateActionsStocks) {
+			return "<span class='hwBadge hwUnknown' title='The corporate actions list did not load from AWS - check by hand'>C/A?</span>";
+		}
+
+		var st = hwState[symbol];
+		if (!st) return "";                                   // not checked (yet)
+		var looks = {
+			checking: ["hwChecking", "\u2026"],
+			news:     ["hwNews",     "NEWS"],
+			no_news:  ["hwNoNews",   "NO<br>NEWS"],
+			unknown:  ["hwUnknown",  "?"]
+		}[st.status];
+		if (!looks) return "";
+		return "<span class='hwBadge " + looks[0] + "' title='" + hwEsc(st.tip || "") + "'>" + looks[1] + "</span>";
+	}
+
 
 	/** when the user either clicks on the "X" or the symbol text box of a NASDAQ row **/ 
 	function removeNasdaq(object)
@@ -1497,21 +1539,6 @@ function processOHLCQueue() {
 							playSound = 1;
 						}
 
-						var rtSymbol = parseInt(key.search(/\.RT/)); 
-						var impulseBuy = "";
-						if (rtSymbol >= 0)
-						{
-							var orderStub = createOrderStubRT(jQuery.trim(key), value.last, value.change);
-
-							impulseBuy = "<input type=\"text\" class=\"impulseBuyText\" style='color: black' target='_blank'  onclick='console.log($(this)); copyToClipboard($(this)); prepareImpulseBuy(\"" + jQuery.trim(key) +  "\", \"" + orderStub + "\"); removeNyseAmex($(this));' value=\"" + orderStub + "\" readonly>";
-						}
-						else if (fastDrop == true)
-						{
-							var orderStub = createOrderStubFastDrop(jQuery.trim(key), value.last, value.change);
-
-							impulseBuy = "<input type=\"text\" class=\"impulseBuyText\" style='color: black' target='_blank'  onclick='console.log($(this)); copyToClipboard($(this)); prepareImpulseBuy(\"" + jQuery.trim(key) +  "\", \"" + orderStub + "\"); removeNyseAmex($(this));' value=\"" + orderStub + "\" readonly>";
-						}
-
 						var volumeString = value.volume.toString() + "00"; 
 						var volume = parseInt(value.volume.toString() + "00");
 						var avgVolume = parseInt(value.avg_volume.toString() + "00"); 
@@ -1535,7 +1562,7 @@ function processOHLCQueue() {
 							volumeString.replace(/\B(?=(\d{3})+(?!\d))/g, ","), 
 							volumeRatio.toFixed(2),
 							"<div class='nasdaq'><i class='icon-remove'></i></div>", 
-							impulseBuy
+							hwBadge(key)
 		        			]); 
 
 					}
@@ -1603,20 +1630,7 @@ function processOHLCQueue() {
 							playSound = 1;
 						}
 
-						var rtSymbol = parseInt(key.search(/\.RT/)); 
-						var impulseBuy = "";
-						if (rtSymbol >= 0)
-						{
-							var orderStub = createOrderStubRT(jQuery.trim(key), value.last, value.change);
 
-							impulseBuy = "<input type=\"text\" class=\"impulseBuyText\" style='color: black' target='_blank'  onclick='console.log($(this)); copyToClipboard($(this)); prepareImpulseBuy(\"" + jQuery.trim(key) +  "\", \"" + orderStub + "\"); removeNyseAmex($(this));' value=\"" + orderStub + "\" readonly>";
-						}
-						else if (fastDrop == true)
-						{
-							var orderStub = createOrderStubFastDrop(jQuery.trim(key), value.last, value.change);
-
-							impulseBuy = "<input type=\"text\" class=\"impulseBuyText\" style='color: black' target='_blank'  onclick='console.log($(this)); copyToClipboard($(this)); prepareImpulseBuy(\"" + jQuery.trim(key) +  "\", \"" + orderStub + "\"); removeNyseAmex($(this));' value=\"" + orderStub + "\" readonly>";
-						}
 
 						var volumeString = value.volume.toString() + "00"; 
 						var volume = parseInt(value.volume.toString() + "00");
@@ -1641,7 +1655,7 @@ function processOHLCQueue() {
 							volumeString.replace(/\B(?=(\d{3})+(?!\d))/g, ","), 
 							volumeRatio.toFixed(2),
 							"<div class='nyse-amex'><i class='icon-remove'></i></div>", 
-							impulseBuy
+							hwBadge(key)
 		        			] ); 
 
 					}

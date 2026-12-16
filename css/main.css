@@ -66,7 +66,7 @@ min-height: 20px; /* or whatever height you need to make them all consistent */
 
 .symbolText {
 	display: inline-block;
-	width: 115px;
+	width: 80px;
 	font-size: 20px !important;
 	padding-top: 0px !important;
     padding-right: 0px !important;
@@ -130,3 +130,25 @@ min-height: 20px; /* or whatever height you need to make them all consistent */
 .closeModal{
 	font-size: 35; 
 }
+
+/* homework badge - in the Buy cell */
+.hwBadge {
+	display: inline-block;
+	width: 38px;
+	margin-left: 3px;
+	padding: 2px 0;
+	vertical-align: middle;
+	text-align: center;
+	font-family: arial;
+	font-size: 11px;
+	font-weight: bold;
+	line-height: 1.1;
+	border: 1px solid #555;
+	border-radius: 4px;
+	cursor: help;
+}
+.hwRed      { background-color: #e00000; color: white; }
+.hwNews     { background-color: #e6e6e6; color: black; }
+.hwNoNews   { background-color: #00c000; color: white; }
+.hwUnknown  { background-color: #ffd700; color: black; }
+.hwChecking { background-color: white;   color: #777;  }
