@@ -647,6 +647,7 @@ function processOHLCQueue() {
 
 		var st = hwState[symbol];
 		if (!st) return "";                                   // not checked (yet)
+		if (st.status === "red") return "<span class='hwBadge hwRed' title='" + hwEsc(st.tip || "") + "'>" + hwEsc(st.label || "RED") + "</span>";
 		var looks = {
 			checking: ["hwChecking", "\u2026"],
 			news:     ["hwNews",     "NEWS"],
@@ -677,17 +678,18 @@ function processOHLCQueue() {
 		if (lowPercent < HW_START_PERCENT || hwCorporateAction(symbol)) return;    // not down enough yet, or already red
 		var st = hwState[symbol];
 		if (st) {
-			if (st.status === "checking" || st.status === "news") return;            // already asked / news is final for the day
+			if (st.status === "checking" || st.status === "news" || st.status === "red") return;   // already asked / news and red are final for the day
 			if (Date.now() - (st.at || 0) < HW_RECHECK_MIN * 60000) return;          // NO NEWS / ? - not time to re-check yet
 		}
 		hwState[symbol] = {status: "checking", tip: "Checking the news...", at: Date.now()};
-		hwQueue.push(symbol);
-		hwNext();
+		hwQueue.push({symbol: symbol, low: parseFloat(lowPercent) || 0});
+		setTimeout(hwNext, 0);                  // let the whole refresh queue up first, so the biggest drops start first
 	}
 
 	function hwNext() {
+		hwQueue.sort(function (a, b) { return b.low - a.low; });     // biggest Low % first - the biggest drops matter most
 		while (hwRunning < HW_MAX_AT_ONCE && hwQueue.length) {
-			hwFetch(hwQueue.shift());
+			hwFetch(hwQueue.shift().symbol);
 		}
 	}
 
@@ -706,6 +708,9 @@ function processOHLCQueue() {
 		var at = Date.now();
 		if (!res || !res.ok) return {status: "unknown", tip: "Homework error: " + ((res && res.error) || "no answer") + " - check by hand", at: at};
 		var lines = [];
+		$.each(res.red_checks || {}, function (name, c) {        // red flag checks first in the hover text
+			lines.push(name + ": " + (c.status === "red" ? "RED - " : c.status === "unknown" ? "DIDN'T FINISH - " : "ok - ") + (c.why || "") + (c.status === "unknown" ? " - check by hand" : ""));
+		});
 		$.each(res.sources || {}, function (name, s) {
 			if (s.status === "news") {
 				var items = s.items || [], it = items[0] || {};
@@ -717,6 +722,7 @@ function processOHLCQueue() {
 			}
 		});
 		if ((res.not_checked_yet || []).length) lines.push("Not built yet: " + res.not_checked_yet.join(", "));
+		if (res.news === "red") return {status: "red", label: res.red_label || "RED", tip: lines.join("\n"), at: at};
 		var status = (res.news === "news" || res.news === "no_news") ? res.news : "unknown";
 		return {status: status, tip: lines.join("\n"), at: at};
 	}
