@@ -333,10 +333,18 @@ def ib_worker():
                     order.outsideRth = True
 
                     trade = ib.placeOrder(contract, order)
-                    ib.sleep(1.0)
+
+                    # Wait up to ~5s for IB to actually acknowledge (or reject) the order
+                    GOOD = ("PreSubmitted", "Submitted", "Filled")
+                    BAD  = ("Cancelled", "ApiCancelled", "Inactive")
+                    for _ in range(10):
+                        ib.sleep(0.5)
+                        if trade.orderStatus.status in GOOD + BAD:
+                            break
 
                     status = trade.orderStatus.status
-                    trade_errors = [log.message for log in trade.log if log.errorCode != 0]
+                    trade_errors = [f"{e.errorCode}: {e.message}"
+                                    for e in trade.log if e.errorCode]
 
                     orders.append({
                         "price": price,
@@ -347,12 +355,15 @@ def ib_worker():
                     })
                     errors.extend(trade_errors)
 
-                    if status not in ("Cancelled", "Inactive"):
+                    if status in GOOD:
                         any_accepted = True
                     else:
-                        # Tier rejected — for pink sheets this means IB won't
-                        # trade this symbol at all. Skip remaining tiers and
-                        # let it fall through to the single E*TRADE order.
+                        # Still PendingSubmit/ApiPending after 5s, or rejected:
+                        # IB did not take it -> cancel and fall through to E*TRADE
+                        try:
+                            ib.cancelOrder(trade.order)
+                        except Exception:
+                            pass
                         break
 
                 except Exception as tier_err:

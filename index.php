@@ -1336,7 +1336,7 @@ function processOHLCQueue() {
 // stockanalysis.com 
 // corporateActionsStocks
 
-	const corporateActionsStocks=["BUUU", "LGMK", "LXP", 
+	const corporateActionsStocks=["LARK", "CBSH", "SENEA", "SITM", "SNDK", "SENEB", "EMBJ", "VABK",
 
 
 
@@ -1360,7 +1360,7 @@ function processOHLCQueue() {
 
 // Lockup expirations: 
 
-
+	"FISN", "FCBM", "KARD", "TVIV", "WLCO",  
 
 
 
