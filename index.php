@@ -711,7 +711,7 @@ function processOHLCQueue() {
 				var items = s.items || [], it = items[0] || {};
 				lines.push(name + ": NEWS - " + (it.date_et || "") + " " + (it.time_et || "") + " - " + (it.title || "") + (items.length > 1 ? " (+" + (items.length - 1) + " more)" : ""));
 			} else if (s.status === "unknown") {
-				lines.push(name + ": DIDN'T FINISH - check by hand");
+				lines.push(name + ": DIDN'T FINISH" + (s.why ? " (" + s.why + ")" : "") + " - check by hand");
 			} else {
 				lines.push(name + ": no news");
 			}
